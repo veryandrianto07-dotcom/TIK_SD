@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Petualangan Pulau Digital</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#e8f6ff;color:#17324d;line-height:1.45}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;background:#14507a;color:#fff}
+header b{font-size:1.05rem}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 3px 0 #bfd9ea}
+h1{font-size:1.5rem;margin:0 0 8px}h2{font-size:1.2rem;margin:0 0 8px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;background:#1b7fc4;color:#fff;cursor:pointer;min-height:46px}
+button.alt{background:#dcebf6;color:#14507a}button.del{background:#c0392b}button.go{background:#1f8a4c}
+button:disabled{opacity:.4;cursor:default}
+input,select{font:inherit;padding:12px;border-radius:10px;border:2px solid #9cc3de;width:100%;background:#fff;color:#17324d}
+label{font-weight:700;display:block;margin:10px 0 4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.menu button{padding:18px;text-align:left}td button{padding:8px;min-height:36px}@media(max-width:500px){td,th{padding:6px 3px;font-size:.82rem}td button{font-size:.8rem}}.menu span{display:block;font-size:2rem}.menu small{font-weight:400}
+#track{height:110px;position:relative;overflow:hidden;background:linear-gradient(#cdeeff 70%,#7bc47f 70%);border-radius:12px}
+#bimo{position:absolute;left:30px;bottom:30px;font-size:2.6rem}
+#bimo.jump{animation:jump .45s}
+@keyframes jump{50%{transform:translateY(-52px)}}
+#rock{position:absolute;bottom:30px;right:40px;font-size:2rem}
+#target{font-size:2rem;font-weight:800;text-align:center;margin:12px 0;letter-spacing:1px;word-break:break-word}
+#target em{font-style:normal;color:#1f8a4c}
+.kb{display:flex;justify-content:center;gap:4px;margin-top:4px}
+.key{flex:1;max-width:40px;padding:8px 0;text-align:center;border-radius:6px;background:#dcebf6;font-weight:700;text-transform:uppercase}
+.key.on{background:#ffd23f;outline:3px solid #e09b00}
+.bad{border-color:#d23c3c;background:#ffecec}
+.grid{display:grid;grid-template-columns:repeat(5,56px);gap:4px;justify-content:center;margin:10px 0}
+.cell{height:56px;border-radius:8px;background:#dcebf6;display:flex;align-items:center;justify-content:center;font-size:1.8rem}
+.cell.wall{background:#5b6b7a}
+.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #cfe0ee;padding:8px;text-align:left}td button{padding:8px;min-height:36px}@media(max-width:500px){td,th{padding:6px 3px;font-size:.82rem}td button{font-size:.8rem}}
+#msg{font-weight:700;min-height:1.4em}
+</style>
+</head>
+<body>
+<header><b>🤖 Petualangan Pulau Digital</b><span id="hud"></span></header>
+<main id="app"></main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), app=$("#app");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const KEY="pulau-digital-v1";
+let db={}; try{db=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+let me=null, timer=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+const phase=()=>me.kelas<=2?0:me.kelas<=4?1:2;
+const level=g=>me.level[g]??1;
+function adapt(g,pct){const l=level(g);me.level[g]=pct>=80?Math.min(2,l+1):pct<50?Math.max(0,l-1):l;save()}
+function hud(){$("#hud").textContent=me?`${me.nama} · Kelas ${me.kelas} · ⭐ ${me.poin}`:""}
+function screen(html){clearInterval(timer);app.innerHTML=html;hud()}
+function on(id,fn){document.getElementById(id).onclick=fn}
+
+function home(){
+  me=null;
+  screen(`<div class="card"><h1>Halo, Petualang!</h1><p>Bantu robot Bimo memperbaiki Pulau Digital.</p>
+  <label for="nama">Nama panggilan</label><input id="nama" maxlength="20" autocomplete="off">
+  <label for="kelas">Kelas</label><select id="kelas">${[1,2,3,4,5,6].map(k=>`<option value="${k}">Kelas ${k}</option>`).join("")}</select>
+  <p id="msg"></p><div class="row"><button class="go" id="start">Mulai</button><button class="alt" id="guru">Dasbor guru</button></div></div>`);
+  on("start",()=>{const n=$("#nama").value.trim(),k=+$("#kelas").value;if(!n){$("#msg").textContent="Isi nama dulu, ya.";return}
+    const id=n.toLowerCase()+"|"+k; me=db[id]||(db[id]={nama:n,kelas:k,poin:0,rekor:0,level:{},salah:{}}); save(); menu()});
+  on("guru",loginGuru);
+}
+const GAMES=[
+  {id:"ketik",ic:"⌨️",nm:"Lompat Huruf",ds:"Ketik dan kumpulkan poin",min:1,fn:typing},
+  {id:"bengkel",ic:"🔧",nm:"Bengkel Komputer",ds:"Kenali perangkat",min:1,fn:bengkel},
+  {id:"detektif",ic:"🕵️",nm:"Detektif Internet",ds:"Pilih tindakan aman",min:3,fn:detektif},
+  {id:"labirin",ic:"🧩",nm:"Labirin Bimo",ds:"Susun blok perintah",min:4,fn:labirin},
+  {id:"lab",ic:"🦾",nm:"Lab Robot",ds:"Program sensor dan motor",min:5,fn:lab}];
+function menu(){
+  const pulau=["Pulau Kenalan","Pulau Kreasi","Pulau Kode"][phase()];
+  screen(`<div class="card"><h1>${pulau}</h1><p>Pilih misi.</p></div><div class="menu">${GAMES.filter(g=>me.kelas>=g.min).map(g=>`<button id="g-${g.id}"><span>${g.ic}</span>${g.nm}<br><small>${g.ds}</small></button>`).join("")}</div><p><button class="alt" id="out">Ganti pemain</button></p>`);
+  GAMES.filter(g=>me.kelas>=g.min).forEach(g=>on("g-"+g.id,g.fn));
+  on("out",home);
+}
+function result(title,pts,extra,again){
+  me.poin+=pts; save();
+  screen(`<div class="card"><h1>${title}</h1><h2>+${pts} poin</h2>${extra}<div class="row"><button class="go" id="again">Main lagi</button><button class="alt" id="back">Menu</button></div></div>`);
+  on("again",again); on("back",menu);
+}
+
+/* ---------- Lompat Huruf ---------- */
+const WORDS=[
+ [["a","s","d","f","j","k","l"],["a","i","u","e","o","b","m","n"],["ba","bi","bu","ma","mi","sa","su","ka","ki","to"]],
+ [["buku","meja","layar","tikus","data","file","foto","suara"],["keyboard","monitor","internet","folder","printer","simpan","gambar","komputer"],["saya suka membaca","jaga sandi rahasia","simpan file di folder","matikan komputer dengan benar"]],
+ [["sensor mendeteksi jarak","robot bergerak maju","data pribadi harus dijaga","periksa sumber berita"],["ulangi 3 kali: maju","jika gelap maka lampu menyala","algoritma adalah urutan langkah"],["jika jarak < 10 maka berhenti","ulangi 4 kali: maju, belok kanan","kecerdasan artifisial belajar dari data"]]];
+const FINGER={q:"kelingking kiri",a:"kelingking kiri",z:"kelingking kiri",w:"jari manis kiri",s:"jari manis kiri",x:"jari manis kiri",e:"jari tengah kiri",d:"jari tengah kiri",c:"jari tengah kiri",r:"telunjuk kiri",f:"telunjuk kiri",v:"telunjuk kiri",t:"telunjuk kiri",g:"telunjuk kiri",b:"telunjuk kiri",y:"telunjuk kanan",h:"telunjuk kanan",n:"telunjuk kanan",u:"telunjuk kanan",j:"telunjuk kanan",m:"telunjuk kanan",i:"jari tengah kanan",k:"jari tengah kanan",o:"jari manis kanan",l:"jari manis kanan",p:"kelingking kanan"," ":"ibu jari"};
+function score(done,streakBonus,keys,wrong){
+  const acc=keys?Math.round((keys-wrong)/keys*100):0;
+  const bonus=!done?0:acc>=90?30:acc>=75?15:0;
+  return {acc,bonus,total:done*10+streakBonus+bonus};
+}
+function typing(){
+  const ph=phase(), list=WORDS[ph][level("ketik")];
+  let target="",prev="",done=0,streak=0,sb=0,keys=0,wrong=0,chars=0,left=120,started=Date.now(),over=false;
+  screen(`<div class="card"><div class="row" style="justify-content:space-between"><b id="time"></b><b id="pts"></b></div>
+  <div id="track"><span id="bimo">🤖</span><span id="rock">🪨</span></div><div id="target"></div>
+  <input id="in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Ketik di sini" placeholder="Ketik di sini">
+  <p id="msg"></p><div id="kb"></div><p class="row"><button class="go" id="fin">Selesai</button><button class="alt" id="back">Batal</button></p></div>`);
+  if(ph<2) $("#kb").innerHTML=["qwertyuiop","asdfghjkl","zxcvbnm"].map(r=>`<div class="kb">${[...r].map(c=>`<div class="key" data-k="${c}">${c}</div>`).join("")}</div>`).join("");
+  const input=$("#in");
+  const show=()=>{
+    $("#target").innerHTML=`<em>${esc(target.slice(0,prev.length))}</em>${esc(target.slice(prev.length))}`;
+    $("#pts").textContent=`⭐ ${done*10+sb} · beruntun ${streak}`;
+    const c=target[prev.length];
+    document.querySelectorAll(".key").forEach(k=>k.classList.toggle("on",ph===0&&k.dataset.k===c));
+    if(ph===1&&c) $("#msg").textContent=`Pakai ${FINGER[c]||"jari yang nyaman"} untuk "${c===" "?"spasi":c}"`;
+  };
+  const next=()=>{let t;do{t=list[Math.floor(Math.random()*list.length)]}while(t===target&&list.length>1);target=t;prev="";input.value="";show();
+    if(ph===0&&window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="id-ID";speechSynthesis.speak(u)}};
+  input.oninput=()=>{
+    const v=input.value.toLowerCase();
+    if(v.length<prev.length){prev=target.startsWith(v)?v:prev;input.value=prev;show();return}
+    const added=Math.max(1,v.length-prev.length);keys+=added;
+    if(target.startsWith(v)){chars+=v.length-prev.length;prev=v;input.classList.remove("bad")}
+    else{wrong+=added;streak=0;input.value=prev;input.classList.add("bad");const c=target[prev.length];me.salah[c]=(me.salah[c]||0)+1}
+    if(prev===target){done++;streak++;if(streak%5===0)sb+=5;const b=$("#bimo");b.classList.remove("jump");void b.offsetWidth;b.classList.add("jump");next()}
+    else show();
+  };
+  const finish=()=>{
+    if(over)return;over=true;
+    const s=score(done,sb,keys,wrong), mins=Math.max((Date.now()-started)/60000,1/60), cpm=Math.round(chars/mins);
+    const rec=s.total>me.rekor;if(rec)me.rekor=s.total;
+    if(keys)adapt("ketik",s.acc);
+    result("Lompat Huruf selesai",s.total,`<p>Target benar: ${done}<br>Bonus beruntun: ${sb}<br>Akurasi: ${s.acc}% (bonus ${s.bonus})<br>Kecepatan: ${cpm} karakter per menit<br>Rekor: ${me.rekor} ${rec?"🎉 rekor baru!":""}</p>`,typing);
+  };
+  const tick=()=>{left=120-Math.floor((Date.now()-started)/1000);$("#time").textContent=`⏱ ${Math.max(left,0)} detik`;if(left<=0)finish()};
+  on("fin",finish);on("back",menu);next();tick();timer=setInterval(tick,500);input.focus();
+}
+
+/* ---------- Kuis umum ---------- */
+function quiz(gid,title,items,again){
+  const qs=shuffle(items).slice(0,[4,5,6][level(gid)]);let i=0,ok=0;
+  const ask=()=>{
+    const [q,right,...wrongs]=qs[i], opts=shuffle([right,...wrongs]);
+    screen(`<div class="card"><small>${title} · ${i+1}/${qs.length}</small><h2>${q}</h2><div id="opts">${opts.map((o,n)=>`<p><button class="alt" style="width:100%" id="o${n}">${o}</button></p>`).join("")}</div><p id="msg"></p><p class="row"><button class="go" id="next" hidden>Lanjut</button><button class="alt" id="back">Menu</button></p></div>`);
+    on("back",menu);
+    opts.forEach((o,n)=>on("o"+n,()=>{
+      opts.forEach((_,m)=>$("#o"+m).disabled=true);
+      if(o===right){ok++;$("#msg").textContent="✅ Benar!"}else $("#msg").textContent="Belum tepat. Jawabannya: "+right;
+      $("#next").hidden=false;
+    }));
+    on("next",()=>{if(++i<qs.length)ask();else{const pct=Math.round(ok/qs.length*100);adapt(gid,pct);result(title+" selesai",ok*10,`<p>Benar ${ok} dari ${qs.length} (${pct}%).</p>`,again)}});
+  };
+  ask();
+}
+function bengkel(){quiz("bengkel","Bengkel Komputer",[
+ ["Alat untuk menampilkan gambar 🖥️","Monitor","Keyboard","Speaker"],
+ ["Alat untuk mengetik huruf ⌨️","Keyboard","Mouse","Printer"],
+ ["Alat untuk menggerakkan penunjuk 🖱️","Mouse","Monitor","Mikrofon"],
+ ["Alat untuk mengeluarkan suara 🔊","Speaker","Kamera","Scanner"],
+ ["Alat untuk mencetak di kertas 🖨️","Printer","Scanner","Monitor"],
+ ["Alat untuk merekam suara 🎤","Mikrofon","Speaker","Keyboard"],
+ ["Bagian yang memproses perintah","Prosesor (CPU)","Kipas","Kabel"],
+ ["Tempat menyimpan file dalam waktu lama","SSD atau hard disk","RAM","Monitor"]],bengkel)}
+function detektif(){quiz("detektif","Detektif Internet",[
+ ["Orang tak dikenal meminta alamat rumahmu. Apa yang kamu lakukan?","Tidak memberi dan lapor orang dewasa","Memberi alamat","Mengirim foto rumah"],
+ ["Muncul pesan: \"Selamat! Klik untuk hadiah HP gratis\".","Tutup dan jangan klik","Klik cepat-cepat","Isi data diri"],
+ ["Kata sandi mana yang paling kuat?","Kucing7!Biru#Lari","123456","namasaya"],
+ ["Temanmu meminta kata sandimu.","Menolak dengan sopan","Langsung memberi","Menulisnya di papan"],
+ ["Kamu membaca berita yang mengejutkan.","Cek sumber lain dulu","Langsung sebarkan","Percaya saja"],
+ ["Seseorang mengejek temanmu di grup.","Jangan ikut dan lapor guru","Ikut mengejek","Sebarkan lagi"],
+ ["Setelah memakai komputer sekolah, kamu harus...","Keluar dari akunmu","Membiarkan akun terbuka","Menyimpan sandi di komputer"]],detektif)}
+
+/* ---------- Labirin ---------- */
+const MAZES=[
+ [".....",".....","S..G.",".....","....."],
+ ["...#G","...#.",".....",".###.","S...."],
+ ["S.#..",".##..","...#.",".#...","...#G"]];
+function labirin(){
+  const lv=level("labirin"), m=MAZES[lv];let start,cmds=[],tries=0,busy=false;
+  m.forEach((r,y)=>[...r].forEach((c,x)=>{if(c==="S")start={x,y}}));
+  const ARW=["⬆️","➡️","⬇️","⬅️"], NAME={F:"⬆️ Maju",L:"↩️ Kiri",R:"↪️ Kanan"};
+  screen(`<div class="card"><h2>Bawa Bimo 🤖 ke baterai 🔋</h2><p>Bimo awalnya menghadap kanan (lihat panah).</p><div class="grid" id="grid"></div>
+  <div class="row"><button id="F">Maju</button><button id="L">Belok kiri</button><button id="R">Belok kanan</button><button id="X">Ulangi terakhir 2x lagi</button></div>
+  <p><b>Program:</b> <span id="prog">(kosong)</span></p><p id="msg"></p>
+  <div class="row"><button class="go" id="run">Jalankan</button><button class="alt" id="del">Hapus satu</button><button class="alt" id="back">Menu</button></div></div>`);
+  const draw=(p,d)=>$("#grid").innerHTML=m.map((r,y)=>[...r].map((c,x)=>`<div class="cell ${c==="#"?"wall":""}">${p.x===x&&p.y===y?"🤖<small>"+ARW[d]+"</small>":c==="G"?"🔋":""}</div>`).join("")).join("");
+  const list=()=>$("#prog").textContent=cmds.map(c=>NAME[c]).join(", ")||"(kosong)";
+  const add=c=>{if(!busy&&cmds.length<30){cmds.push(c);list()}};
+  ["F","L","R"].forEach(c=>on(c,()=>add(c)));
+  on("X",()=>{const c=cmds[cmds.length-1];if(c){add(c);add(c)}});
+  on("del",()=>{if(!busy){cmds.pop();list()}});
+  on("back",menu);
+  on("run",()=>{
+    if(busy||!cmds.length)return;busy=true;tries++;let p={...start},d=1,i=0;draw(p,d);$("#msg").textContent="Bimo berjalan...";
+    timer=setInterval(()=>{
+      const stop=t=>{clearInterval(timer);busy=false;$("#msg").textContent=t};
+      if(i>=cmds.length){stop("Belum sampai. Perbaiki programmu.");return}
+      const c=cmds[i++];
+      if(c==="L")d=(d+3)%4;else if(c==="R")d=(d+1)%4;
+      else{const nx=p.x+[0,1,0,-1][d],ny=p.y+[-1,0,1,0][d];
+        if(!m[ny]||!m[ny][nx]||m[ny][nx]==="#"){stop("Ups, menabrak! Coba lagi.");return}p={x:nx,y:ny}}
+      draw(p,d);
+      if(m[p.y][p.x]==="G"){stop("Berhasil!");adapt("labirin",tries===1?100:tries===2?60:40);result("Bimo sampai!",[40,60,80][lv],`<p>Berhasil pada percobaan ke-${tries} dengan ${cmds.length} blok.</p>`,labirin)}
+    },350);
+  });
+  draw(start,1);
+}
+
+/* ---------- Lab Robot ---------- */
+function lab(){
+  const tasks=shuffle([
+   {t:"Robot harus BERHENTI saat ada tembok dekat.",s:"Sensor jarak",c:"jarak dekat",a:"motor berhenti"},
+   {t:"Lampu jalan harus MENYALA saat malam.",s:"Sensor cahaya",c:"gelap",a:"lampu menyala"},
+   {t:"Kipas harus BERPUTAR saat ruangan panas.",s:"Sensor suhu",c:"panas",a:"motor berputar"},
+   {t:"Alarm harus BERBUNYI saat ada gerakan.",s:"Sensor gerak",c:"ada gerakan",a:"alarm berbunyi"}]);
+  const C=["jarak dekat","gelap","panas","ada gerakan"], A=["motor berhenti","lampu menyala","motor berputar","alarm berbunyi"];
+  const opt=a=>`<option value="">pilih...</option>`+a.map(v=>`<option>${v}</option>`).join("");
+  let i=0,ok=0;
+  const ask=()=>{const k=tasks[i];
+    screen(`<div class="card"><small>Lab Robot · ${i+1}/${tasks.length}</small><h2>${k.t}</h2><p>Komponen: ${k.s}</p>
+    <label for="c">JIKA</label><select id="c">${opt(C)}</select><label for="a">MAKA</label><select id="a">${opt(A)}</select><p id="msg"></p>
+    <p class="row"><button class="go" id="test">Uji program</button><button class="go" id="next" hidden>Lanjut</button><button class="alt" id="back">Menu</button></p></div>`);
+    on("back",menu);
+    on("test",()=>{const c=$("#c").value,a=$("#a").value;if(!c||!a){$("#msg").textContent="Lengkapi JIKA dan MAKA.";return}
+      const good=c===k.c&&a===k.a;if(good)ok++;$("#test").disabled=true;$("#next").hidden=false;
+      $("#msg").textContent=good?"✅ Robot bekerja!":`Belum tepat. Seharusnya: jika ${k.c} maka ${k.a}.`});
+    on("next",()=>{if(++i<tasks.length)ask();else{adapt("lab",ok/tasks.length*100);result("Lab Robot selesai",ok*20,`<p>Program benar ${ok} dari ${tasks.length}.</p>`,lab)}});
+  };
+  ask();
+}
+
+/* ---------- Dasbor guru ---------- */
+const missed=s=>Object.entries(s.salah).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([c])=>c===" "?"spasi":c).join(", ")||"-";
+const GURU_ID="admin123", GURU_HASH="68487dc295052aa79c530e283ce698b8c6bb1b42ff0944252e1910dbecdc5425";
+async function sha256(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function loginGuru(){
+  screen(`<div class="card"><h1>Login guru</h1><form id="f"><label for="uid">ID</label><input id="uid" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="pw">Password</label><input id="pw" type="password" autocomplete="off"><p id="msg"></p><div class="row"><button class="go">Masuk</button><button type="button" class="alt" id="back">Kembali</button></div></form></div>`);
+  on("back",home);
+  $("#f").onsubmit=async e=>{e.preventDefault();
+    const ok=$("#uid").value.trim()===GURU_ID&&await sha256($("#pw").value)===GURU_HASH;
+    if(ok)dashboard();else{$("#msg").textContent="ID atau password salah.";$("#pw").value=""}};
+  $("#uid").focus();
+}
+function dashboard(){
+  const rows=Object.values(db).sort((a,b)=>a.kelas-b.kelas||a.nama.localeCompare(b.nama));
+  screen(`<div class="card"><h1>Dasbor guru</h1><p>Data hanya tersimpan di perangkat dan browser ini.</p>
+  <div class="tablewrap"><table><tr><th>Nama</th><th>Kelas</th><th>Poin</th><th>Rekor ketik</th><th>Sering salah</th><th>Aksi</th></tr>
+  ${rows.map((s,i)=>`<tr><td>${esc(s.nama)}</td><td>${s.kelas}</td><td>${s.poin}</td><td>${s.rekor}</td><td>${esc(missed(s))}</td><td><button class="del" id="h${i}">Hapus</button></td></tr>`).join("")||'<tr><td colspan="6">Belum ada data.</td></tr>'}</table></div>
+  <p class="row"><button class="go" id="csv">Unduh CSV</button><button class="del" id="clear">Hapus semua riwayat</button><button class="alt" id="back">Keluar</button></p></div>`);
+  on("back",home);
+  rows.forEach((s,i)=>on("h"+i,()=>{if(confirm(`Hapus riwayat ${s.nama} (kelas ${s.kelas})?`)){delete db[s.nama.toLowerCase()+"|"+s.kelas];save();dashboard()}}));
+  on("clear",()=>{if(confirm("Hapus SEMUA riwayat siswa? Data tidak bisa dikembalikan.")){db={};save();dashboard()}});
+  on("csv",()=>{
+    const q=v=>{let t=String(v);if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+    const csv=[["Nama","Kelas","Poin","Rekor ketik","Sering salah"],...rows.map(s=>[s.nama,s.kelas,s.poin,s.rekor,missed(s)])].map(r=>r.map(q).join(",")).join("\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="rekap_nilai.csv";a.click();
+  });
+}
+home();
+</script>
+</body>
+</html>
